@@ -1,0 +1,48 @@
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"log"
+	"net/http"
+
+	_ "modernc.org/sqlite"
+
+	"my-project/todo"
+	"my-project/user"
+)
+
+func main() {
+	db, err := sql.Open("sqlite", "./app.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	if _, err := db.Exec("PRAGMA foreign_keys = ON;"); err != nil {
+		log.Fatal("Failed to enable foreign keys:", err)
+	}
+
+	// 1. Repositories
+	userRepo := user.NewRepository(db)
+	if err := userRepo.InitSchema(); err != nil {
+		log.Fatal("User DB init failed:", err)
+	}
+
+	todoRepo := todo.NewRepository(db)
+	if err := todoRepo.InitSchema(); err != nil {
+		log.Fatal("Todo DB init failed:", err)
+	}
+
+	// 2. Services (Dependency Injection)
+	userService := user.NewService(userRepo)
+	todoService := todo.NewService(todoRepo, userRepo)
+
+	// 3. Routing
+	mux := http.NewServeMux()
+	user.RegisterRoutes(mux, userService)
+	todo.RegisterRoutes(mux, todoService)
+
+	fmt.Println("Server running at http://localhost:8080")
+	log.Fatal(http.ListenAndServe(":8080", mux))
+}
