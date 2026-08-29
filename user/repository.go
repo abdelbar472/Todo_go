@@ -6,6 +6,7 @@ type Repository interface {
 	InitSchema() error
 	GetAll() ([]User, error)
 	GetByID(id int64) (*User, error)
+	GetByEmail(email string) (*User, error)
 	Create(dto CreateUserDTO) (*User, error)
 	Delete(id int64) (bool, error)
 }
@@ -23,10 +24,14 @@ func (r *sqliteRepository) InitSchema() error {
 	CREATE TABLE IF NOT EXISTS users (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		name TEXT NOT NULL,
-		email TEXT NOT NULL UNIQUE
+		email TEXT NOT NULL UNIQUE,
+		password TEXT NOT NULL DEFAULT ''
 	);`
-	_, err := r.db.Exec(query)
-	return err
+	if _, err := r.db.Exec(query); err != nil {
+		return err
+	}
+	r.db.Exec("ALTER TABLE users ADD COLUMN password TEXT NOT NULL DEFAULT ''")
+	return nil
 }
 
 func (r *sqliteRepository) GetAll() ([]User, error) {
@@ -56,8 +61,17 @@ func (r *sqliteRepository) GetByID(id int64) (*User, error) {
 	return &u, nil
 }
 
+func (r *sqliteRepository) GetByEmail(email string) (*User, error) {
+	var u User
+	err := r.db.QueryRow("SELECT id, name, email, password FROM users WHERE email = ?", email).Scan(&u.ID, &u.Name, &u.Email, &u.Password)
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
 func (r *sqliteRepository) Create(dto CreateUserDTO) (*User, error) {
-	res, err := r.db.Exec("INSERT INTO users (name, email) VALUES (?, ?)", dto.Name, dto.Email)
+	res, err := r.db.Exec("INSERT INTO users (name, email, password) VALUES (?, ?, ?)", dto.Name, dto.Email, dto.Password)
 	if err != nil {
 		return nil, err
 	}

@@ -2,15 +2,24 @@ package main
 
 import (
 	"database/sql"
-	"fmt"
 	"log"
 	"net/http"
 
 	_ "modernc.org/sqlite"
 
+	"my-project/auth"
 	"my-project/todo"
 	"my-project/user"
 )
+
+const jwtSecret = "change-me-in-production"
+
+func loggingMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		log.Printf("%s %s", r.Method, r.URL.Path)
+		next.ServeHTTP(w, r)
+	})
+}
 
 func main() {
 	db, err := sql.Open("sqlite", "./app.db")
@@ -35,14 +44,14 @@ func main() {
 	}
 
 	// 2. Services (Dependency Injection)
-	userService := user.NewService(userRepo)
+	userService := user.NewService(userRepo, jwtSecret)
 	todoService := todo.NewService(todoRepo, userRepo)
 
 	// 3. Routing
 	mux := http.NewServeMux()
 	user.RegisterRoutes(mux, userService)
-	todo.RegisterRoutes(mux, todoService)
+	todo.RegisterRoutes(mux, todoService, auth.Middleware(jwtSecret))
 
-	fmt.Println("Server running at http://localhost:8080")
-	log.Fatal(http.ListenAndServe(":8080", mux))
+	log.Println("Server running at http://localhost:8080")
+	log.Fatal(http.ListenAndServe(":8080", loggingMiddleware(mux)))
 }
